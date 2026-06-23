@@ -313,7 +313,10 @@
         function updateRankings() {
             teamScore = twin1.score + twin2.score;
 
-            if (teamScore >= 1500) {
+            if (teamScore >= 1700) {
+                currentRank = "You are my everything ❤️";
+                speedMultiplier = 1.7;
+            } else if (teamScore >= 1500) {
                 currentRank = "I love you ❤️";
                 speedMultiplier = 1.5;
             } else if (teamScore >= 1000) {
