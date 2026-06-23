@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Danny & Sani: Heart Catcher 🎮</title>
+    <style>
+        body {
+            background-color: #1a1a1a;
+            color: #ffffff;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            text-align: center;
+            margin: 0;
+            padding: 20px;
+        }
+        #gameWrapper {
+            position: relative;
+            width: 1000px;
+            margin: 20px auto;
+        }
+        canvas {
+            background-color: #2a2a2a;
+            border: 4px solid #a55eea; /* Single violet border */
+            border-radius: 8px;
+            box-shadow: 0px 10px 20px rgba(0,0,0,0.5);
+            display: block;
+        }
+        .ui-container {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 80px;
+            font-size: 1.4rem;
+            margin-bottom: 15px;
+        }
+        .twin1 { color: #ff4757; font-weight: bold; }
+        .twin2 { color: #2ed573; font-weight: bold; }
+        .team-panel {
+            background: rgba(255, 255, 255, 0.1);
+            padding: 10px 25px;
+            border-radius: 8px;
+            border: 2px solid #f1c40f;
+        }
+        
+        /* Overlays */
+        .overlay-screen {
+            position: absolute;
+            top: 4px;
+            left: 4px;
+            width: 1000px;
+            height: 600px;
+            background: rgba(0, 0, 0, 0.85);
+            border-radius: 4px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            box-sizing: border-box;
+            z-index: 10;
+        }
+        #gameOverScreen { display: none; }
+        
+        .instructions-box {
+            display: flex;
+            gap: 60px;
+            margin: 30px 0;
+            background: rgba(255,255,255,0.05);
+            padding: 20px 40px;
+            border-radius: 10px;
+            text-align: left;
+        }
+        
+        button {
+            padding: 15px 40px;
+            font-size: 1.3rem;
+            font-weight: bold;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: transform 0.1s ease;
+        }
+        button:active { transform: scale(0.95); }
+        .btn-start { background-color: #3498db; }
+        .btn-start:hover { background-color: #2980b9; }
+        .btn-restart { background-color: #ff4757; }
+        .btn-restart:hover { background-color: #ff6b81; }
+    </style>
+</head>
+<body>
+
+    <h1>Danny & Sani: Dodge & Catch! 💖💩</h1>
+
+    <div class="ui-container">
+        <div class="twin1">Danny: <br> ❤️ <span id="t1Lives">3</span> | Score: <span id="t1Score">0</span></div>
+        
+        <div class="team-panel">
+            <span style="color: #f1c40f; font-weight: bold;">TEAM RANK:</span> <span id="teamRank">Beginning</span><br>
+            <span style="font-size: 1.1rem; color: #ccc;">Team Score: <span id="teamScore">0</span></span>
+        </div>
+
+        <div class="twin2">Sani: <br> ❤️ <span id="t2Lives">3</span> | Score: <span id="t2Score">0</span></div>
+    </div>
+
+    <div id="gameWrapper">
+        <canvas id="gameCanvas" width="1000" height="600"></canvas>
+
+        <div id="startScreen" class="overlay-screen">
+            <h2 style="color: #3498db; font-size: 3rem; margin: 0;">Twin Adventure Setup</h2>
+            <p style="font-size: 1.2rem; color: #ccc; max-width: 700px;">Combine your scores to reach new ranks! As your rank increases, the game drops items faster. Don't let anyone run out of lives!</p>
+            
+            <div class="instructions-box">
+                <div class="twin1">
+                    <h3 style="margin-top:0;">Danny (WASD)</h3>
+                    • Left/Right: <strong>A / D</strong><br>
+                    • Jump Up: <strong>W</strong><br>
+                    • Fast Fall: <strong>S</strong>
+                </div>
+                <div class="twin2">
+                    <h3 style="margin-top:0;">Sani (Arrows)</h3>
+                    • Left/Right: <strong>◀ / ▶</strong><br>
+                    • Jump Up: <strong>▲</strong><br>
+                    • Fast Fall: <strong>▼</strong>
+                </div>
+            </div>
+            <button class="btn-start" onclick="startGame()">Start Game 🎮</button>
+        </div>
+
+        <div id="gameOverScreen" class="overlay-screen">
+            <h2 style="color: #ff4757; font-size: 3.5rem; margin: 0;">GAME OVER</h2>
+            <p id="finalScoreMessage" style="font-size: 1.5rem; margin: 25px 0; line-height: 1.6;"></p>
+            <button class="btn-restart" onclick="resetGame()">Play Again</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById("gameCanvas");
+        const ctx = canvas.getContext("2d");
+
+        const keysPressed = {};
+        let gameActive = false;
+
+        // Physics Settings
+        const GRAVITY = 0.4;
+        const FAST_FALL_GRAVITY = 1.2;
+        const JUMP_FORCE = -11;
+        const GROUND_Y = 510; 
+
+        // Rank Tracking System Baselines
+        let teamScore = 0;
+        let speedMultiplier = 0.5; 
+        let currentRank = "Beginning";
+
+        // Shared Asset Palette
+        const OUTLINE = "#1a252c";
+        const SKIN = "#fcd4a9";
+        const CHEEK = "#ff7da4";
+        const T1_HAIR = "#2c2c2c";     // Black Hair
+        const T2_HAIR = "#eec278";     // Pure Golden Blonde Hair
+        const T1_SHIRT = "#a55eea";    // Purple Tee
+        const T2_SHIRT = "#4b7bec";    // Blue Tee
+        const PANTS = "#333333";       // Dark boyish pants
+        const SNEAKERS = "#ffffff";    // White shoes
+
+        // Multi-frame animation grids (Frame A vs Frame B legs)
+        // Key: 0=Trans, 1=Outline, 2=Hair, 3=Skin, 4=Cheek, 5=Shirt, 6=Pants, 7=Sneakers
+        
+        // --- DANNY (SHORT HAIR) GRIDS ---
+        const dannyGridA = [
+            [0,0,0,0,1,1,1,1,1,1,1,1,0,0,0,0],
+            [0,0,0,1,2,2,2,2,2,2,2,2,1,0,0,0],
+            [0,0,1,2,2,2,2,2,2,2,2,2,2,1,0,0],
+            [0,1,2,2,2,2,2,2,2,2,2,2,2,2,1,0],
+            [0,1,2,2,2,3,3,3,3,3,3,2,2,2,1,0],
+            [0,1,1,2,3,3,3,3,3,3,3,3,2,1,1,0],
+            [0,0,1,1,3,1,1,3,3,1,1,3,1,1,0,0],
+            [0,0,0,1,3,1,1,3,3,1,1,3,1,0,0,0],
+            [0,0,0,1,4,3,3,3,3,3,3,4,1,0,0,0],
+            [0,0,0,1,1,3,3,3,3,3,3,1,1,0,0,0],
+            [0,0,1,1,5,5,5,5,5,5,5,5,1,1,0,0], 
+            [0,0,1,3,5,5,5,5,5,5,5,5,3,1,0,0], 
+            [0,0,1,1,1,6,6,1,1,6,6,1,1,1,0,0], // Leg Frame A (right leg lifted)
+            [0,0,0,0,1,6,6,1,1,6,6,1,0,0,0,0],
+            [0,0,0,0,1,6,6,1,1,7,7,1,0,0,0,0],
+            [0,0,0,0,1,7,7,1,0,0,0,0,0,0,0,0]
+        ];
+
+        // --- DANNY (SHORT HAIR) IDLE (both legs planted, standing still) ---
+        const dannyGridIdle = [
+            [0,0,0,0,1,1,1,1,1,1,1,1,0,0,0,0],
+            [0,0,0,1,2,2,2,2,2,2,2,2,1,0,0,0],
+            [0,0,1,2,2,2,2,2,2,2,2,2,2,1,0,0],
+            [0,1,2,2,2,2,2,2,2,2,2,2,2,2,1,0],
+            [0,1,2,2,2,3,3,3,3,3,3,2,2,2,1,0],
+            [0,1,1,2,3,3,3,3,3,3,3,3,2,1,1,0],
+            [0,0,1,1,3,1,1,3,3,1,1,3,1,1,0,0],
+            [0,0,0,1,3,1,1,3,3,1,1,3,1,0,0,0],
+            [0,0,0,1,4,3,3,3,3,3,3,4,1,0,0,0],
+            [0,0,0,1,1,3,3,3,3,3,3,1,1,0,0,0],
+            [0,0,1,1,5,5,5,5,5,5,5,5,1,1,0,0], 
+            [0,0,1,3,5,5,5,5,5,5,5,5,3,1,0,0], 
+            [0,0,1,1,1,6,6,1,1,6,6,1,1,1,0,0], // Idle (both legs down)
+            [0,0,0,0,1,6,6,1,1,6,6,1,0,0,0,0],
+            [0,0,0,0,1,6,6,1,1,6,6,1,0,0,0,0],
+            [0,0,0,0,1,7,7,1,1,7,7,1,0,0,0,0]
+        ];
+
+        const dannyGridB = [
+            [0,0,0,0,1,1,1,1,1,1,1,1,0,0,0,0],
+            [0,0,0,1,2,2,2,2,2,2,2,2,1,0,0,0],
+            [0,0,1,2,2,2,2,2,2,2,2,2,2,1,0,0],
+            [0,1,2,2,2,2,2,2,2,2,2,2,2,2,1,0],
+            [0,1,2,2,2,3,3,3,3,3,3,2,2,2,1,0],
+            [0,1,1,2,3,3,3,3,3,3,3,3,2,1,1,0],
+            [0,0,1,1,3,1,1,3,3,1,1,3,1,1,0,0],
+            [0,0,0,1,3,1,1,3,3,1,1,3,1,0,0,0],
+            [0,0,0,1,4,3,3,3,3,3,3,4,1,0,0,0],
+            [0,0,0,1,1,3,3,3,3,3,3,1,1,0,0,0],
+            [0,0,1,1,5,5,5,5,5,5,5,5,1,1,0,0], 
+            [0,0,1,3,5,5,5,5,5,5,5,5,3,1,0,0], 
+            [0,0,1,1,1,6,6,1,1,6,6,1,1,1,0,0], // Leg Frame B (left leg lifted)
+            [0,0,0,0,1,6,6,1,1,6,6,1,0,0,0,0],
+            [0,0,0,0,1,7,7,1,1,6,6,1,0,0,0,0],
+            [0,0,0,0,0,0,0,0,1,7,7,1,0,0,0,0]
+        ];
+
+        // --- SANI (LONG BLONDE HAIR) GRIDS ---
+        const saniGridA = [
+            [0,0,0,0,1,1,1,1,1,1,1,1,0,0,0,0],
+            [0,1,1,1,2,2,2,2,2,2,2,2,1,1,1,0],
+            [1,2,2,2,2,2,2,2,2,2,2,2,2,2,2,1],
+            [1,2,2,2,2,2,2,2,2,2,2,2,2,2,2,1],
+            [1,2,2,2,2,3,3,3,3,3,3,2,2,2,2,1],
+            [1,2,2,1,3,3,3,3,3,3,3,3,1,2,2,1],
+            [1,2,1,1,3,1,1,3,3,1,1,3,1,1,2,1],
+            [1,2,1,1,3,1,1,3,3,1,1,3,1,1,2,1],
+            [1,2,0,1,4,3,3,3,3,3,3,4,1,0,2,1],
+            [1,1,0,1,1,3,3,3,3,3,3,1,1,0,1,1],
+            [0,0,1,1,5,5,5,5,5,5,5,5,1,1,0,0], 
+            [0,0,1,3,5,5,5,5,5,5,5,5,3,1,0,0], 
+            [0,0,1,1,1,6,6,1,1,6,6,1,1,1,0,0], // Leg Frame A (right leg lifted)
+            [0,0,0,0,1,6,6,1,1,6,6,1,0,0,0,0],
+            [0,0,0,0,1,6,6,1,1,7,7,1,0,0,0,0],
+            [0,0,0,0,1,7,7,1,0,0,0,0,0,0,0,0]
+        ];
+
+        // --- SANI (LONG BLONDE HAIR) IDLE (both legs planted, standing still) ---
+        const saniGridIdle = [
+            [0,0,0,0,1,1,1,1,1,1,1,1,0,0,0,0],
+            [0,1,1,1,2,2,2,2,2,2,2,2,1,1,1,0],
+            [1,2,2,2,2,2,2,2,2,2,2,2,2,2,2,1],
+            [1,2,2,2,2,2,2,2,2,2,2,2,2,2,2,1],
+            [1,2,2,2,2,3,3,3,3,3,3,2,2,2,2,1],
+            [1,2,2,1,3,3,3,3,3,3,3,3,1,2,2,1],
+            [1,2,1,1,3,1,1,3,3,1,1,3,1,1,2,1],
+            [1,2,1,1,3,1,1,3,3,1,1,3,1,1,2,1],
+            [1,2,0,1,4,3,3,3,3,3,3,4,1,0,2,1],
+            [1,1,0,1,1,3,3,3,3,3,3,1,1,0,1,1],
+            [0,0,1,1,5,5,5,5,5,5,5,5,1,1,0,0], 
+            [0,0,1,3,5,5,5,5,5,5,5,5,3,1,0,0], 
+            [0,0,1,1,1,6,6,1,1,6,6,1,1,1,0,0], // Idle (both legs down)
+            [0,0,0,0,1,6,6,1,1,6,6,1,0,0,0,0],
+            [0,0,0,0,1,6,6,1,1,6,6,1,0,0,0,0],
+            [0,0,0,0,1,7,7,1,1,7,7,1,0,0,0,0]
+        ];
+
+        const saniGridB = [
+            [0,0,0,0,1,1,1,1,1,1,1,1,0,0,0,0],
+            [0,1,1,1,2,2,2,2,2,2,2,2,1,1,1,0],
+            [1,2,2,2,2,2,2,2,2,2,2,2,2,2,2,1],
+            [1,2,2,2,2,2,2,2,2,2,2,2,2,2,2,1],
+            [1,2,2,2,2,3,3,3,3,3,3,2,2,2,2,1],
+            [1,2,2,1,3,3,3,3,3,3,3,3,1,2,2,1],
+            [1,2,1,1,3,1,1,3,3,1,1,3,1,1,2,1],
+            [1,2,1,1,3,1,1,3,3,1,1,3,1,1,2,1],
+            [1,2,0,1,4,3,3,3,3,3,3,4,1,0,2,1],
+            [1,1,0,1,1,3,3,3,3,3,3,1,1,0,1,1],
+            [0,0,1,1,5,5,5,5,5,5,5,5,1,1,0,0], 
+            [0,0,1,3,5,5,5,5,5,5,5,5,3,1,0,0], 
+            [0,0,1,1,1,6,6,1,1,6,6,1,1,1,0,0], // Leg Frame B (left leg lifted)
+            [0,0,0,0,1,6,6,1,1,6,6,1,0,0,0,0],
+            [0,0,0,0,1,7,7,1,1,6,6,1,0,0,0,0],
+            [0,0,0,0,0,0,0,0,1,7,7,1,0,0,0,0]
+        ];
+
+        // Object Profiles
+        const twin1 = {
+            name: "Danny",
+            x: 250, y: GROUND_Y, velX: 0, velY: 0,
+            size: 60, speed: 7, lives: 3, score: 0, isGrounded: true,
+            gridA: dannyGridA, gridB: dannyGridB, gridIdle: dannyGridIdle, hairColor: T1_HAIR, shirtColor: T1_SHIRT
+        };
+
+        const twin2 = {
+            name: "Sani",
+            x: 700, y: GROUND_Y, velX: 0, velY: 0,
+            size: 60, speed: 7, lives: 3, score: 0, isGrounded: true,
+            gridA: saniGridA, gridB: saniGridB, gridIdle: saniGridIdle, hairColor: T2_HAIR, shirtColor: T2_SHIRT
+        };
+
+        let fallingItems = [];
+        let spawnTimer = 0;
+
+        window.addEventListener("keydown", (e) => { keysPressed[e.key] = true; });
+        window.addEventListener("keyup", (e) => { keysPressed[e.key] = false; });
+
+        function startGame() {
+            document.getElementById("startScreen").style.display = "none";
+            gameActive = true;
+            gameLoop();
+        }
+
+        function updateRankings() {
+            teamScore = twin1.score + twin2.score;
+
+            if (teamScore >= 1500) {
+                currentRank = "I love you ❤️";
+                speedMultiplier = 1.5;
+            } else if (teamScore >= 1000) {
+                currentRank = "i adore you";
+                speedMultiplier = 1.25;
+            } else if (teamScore >= 600) {
+                currentRank = "Cookies";
+                speedMultiplier = 1.0;
+            } else if (teamScore >= 300) {
+                currentRank = "Pookies";
+                speedMultiplier = 0.8;
+            } else if (teamScore >= 100) {
+                currentRank = "Charming";
+                speedMultiplier = 0.65;
+            } else {
+                currentRank = "Beginning";
+                speedMultiplier = 0.5;
+            }
+            
+            document.getElementById("teamRank").innerText = currentRank;
+            document.getElementById("teamScore").innerText = teamScore;
+        }
+
+        function handlePhysicsAndMovement() {
+            // Danny Controls (WASD)
+            if (keysPressed["a"] || keysPressed["A"]) twin1.velX = -twin1.speed;
+            else if (keysPressed["d"] || keysPressed["D"]) twin1.velX = twin1.speed;
+            else twin1.velX = 0;
+
+            if ((keysPressed["w"] || keysPressed["W"]) && twin1.isGrounded) {
+                twin1.velY = JUMP_FORCE;
+                twin1.isGrounded = false;
+            }
+            let currentGravityT1 = ((keysPressed["s"] || keysPressed["S"]) && !twin1.isGrounded) ? FAST_FALL_GRAVITY : GRAVITY;
+            twin1.velY += currentGravityT1; twin1.x += twin1.velX; twin1.y += twin1.velY;
+
+            // Sani Controls (Arrows)
+            if (keysPressed["ArrowLeft"]) twin2.velX = -twin2.speed;
+            else if (keysPressed["ArrowRight"]) twin2.velX = twin2.speed;
+            else twin2.velX = 0;
+
+            if (keysPressed["ArrowUp"] && twin2.isGrounded) {
+                twin2.velY = JUMP_FORCE;
+                twin2.isGrounded = false;
+            }
+            let currentGravityT2 = (keysPressed["ArrowDown"] && !twin2.isGrounded) ? FAST_FALL_GRAVITY : GRAVITY;
+            twin2.velY += currentGravityT2; twin2.x += twin2.velX; twin2.y += twin2.velY;
+
+            keepOnScreen(twin1);
+            keepOnScreen(twin2);
+        }
+
+        function keepOnScreen(player) {
+            if (player.x < 0) player.x = 0;
+            if (player.x > canvas.width - player.size) player.x = canvas.width - player.size;
+            if (player.y >= GROUND_Y) { player.y = GROUND_Y; player.velY = 0; player.isGrounded = true; }
+        }
+
+        function handleFallingItems() {
+            spawnTimer++;
+            let calculatedSpawnRate = Math.max(15, 45 - (speedMultiplier * 20));
+
+            if (spawnTimer >= calculatedSpawnRate) {
+                spawnTimer = 0;
+                const isHeart = Math.random() < 0.45;
+                
+                fallingItems.push({
+                    x: Math.random() * (canvas.width - 35),
+                    y: -40,
+                    size: 35,
+                    speed: (3 + Math.random() * 3) * speedMultiplier, 
+                    type: isHeart ? "heart" : "emoji",
+                    text: isHeart ? "💖" : "💩"
+                });
+            }
+
+            for (let i = fallingItems.length - 1; i >= 0; i--) {
+                let item = fallingItems[i];
+                item.y += item.speed;
+
+                if (checkCollision(twin1, item)) {
+                    processEffect(twin1, item.type);
+                    fallingItems.splice(i, 1);
+                    continue;
+                }
+                if (checkCollision(twin2, item)) {
+                    processEffect(twin2, item.type);
+                    fallingItems.splice(i, 1);
+                    continue;
+                }
+                if (item.y > canvas.height) {
+                    fallingItems.splice(i, 1);
+                }
+            }
+        }
+
+        function checkCollision(player, item) {
+            return player.x < item.x + item.size &&
+                   player.x + player.size > item.x &&
+                   player.y < item.y + item.size &&
+                   player.y + player.size > item.y;
+        }
+
+        function processEffect(player, type) {
+            if (type === "heart") {
+                player.score += 5;
+            } else {
+                player.lives--;
+                if (player.lives <= 0) {
+                    player.lives = 0;
+                    endGame();
+                }
+            }
+            updateRankings();
+            updateUI();
+        }
+
+        function updateUI() {
+            document.getElementById("t1Lives").innerText = twin1.lives;
+            document.getElementById("t1Score").innerText = twin1.score;
+            document.getElementById("t2Lives").innerText = twin2.lives;
+            document.getElementById("t2Score").innerText = twin2.score;
+        }
+
+        function drawPixelModel(player) {
+            const pixelSize = player.size / 16;
+            
+            // 75Hz-safe Animation: Switch steps based on absolute time intervals (150ms per step)
+            let activeGrid;
+            if (player.velX !== 0 && player.isGrounded) {
+                const useFrameA = Math.floor(performance.now() / 150) % 2 === 0;
+                activeGrid = useFrameA ? player.gridA : player.gridB;
+            } else {
+                activeGrid = player.gridIdle;
+            }
+
+            for (let r = 0; r < 16; r++) {
+                for (let c = 0; c < 16; c++) {
+                    let pixelId = activeGrid[r][c];
+                    if (pixelId === 0) continue;
+
+                    if (pixelId === 1) ctx.fillStyle = OUTLINE;
+                    else if (pixelId === 2) ctx.fillStyle = player.hairColor;
+                    else if (pixelId === 3) ctx.fillStyle = SKIN;
+                    else if (pixelId === 4) ctx.fillStyle = CHEEK;
+                    else if (pixelId === 5) ctx.fillStyle = player.shirtColor;
+                    else if (pixelId === 6) ctx.fillStyle = PANTS;
+                    else if (pixelId === 7) ctx.fillStyle = SNEAKERS;
+
+                    ctx.fillRect(player.x + (c * pixelSize), player.y + (r * pixelSize), pixelSize, pixelSize);
+                }
+            }
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Ground Floor Line
+            ctx.strokeStyle = "#555555";
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(0, GROUND_Y + twin1.size);
+            ctx.lineTo(canvas.width, GROUND_Y + twin1.size);
+            ctx.stroke();
+
+            drawPixelModel(twin1);
+            drawPixelModel(twin2);
+
+            // Render Catchable Elements
+            ctx.font = "28px Arial";
+            ctx.textBaseline = "top";
+            fallingItems.forEach(item => {
+                ctx.fillText(item.text, item.x, item.y);
+            });
+        }
+
+        function endGame() {
+            gameActive = false;
+            document.getElementById("gameOverScreen").style.display = "flex";
+            
+            let msg = `Thank you for playing my game, cookies! 💖<br><br>`;
+            msg += `Final Rank Reached: <span style="color:#f1c40f;">${currentRank}</span><br>`;
+            msg += `Combined Team Score: <strong>${teamScore} points</strong><br><br>`;
+            msg += `<span style="font-size:1.2rem; color:#aaa;">Individual Contributions:<br>Danny: ${twin1.score} | Sani: ${twin2.score}</span>`;
+            
+            document.getElementById("finalScoreMessage").innerHTML = msg;
+        }
+
+        function resetGame() {
+            twin1.x = 250; twin1.y = GROUND_Y; twin1.velX = 0; twin1.velY = 0; twin1.lives = 3; twin1.score = 0; twin1.isGrounded = true;
+            twin2.x = 700; twin2.y = GROUND_Y; twin2.velX = 0; twin2.velY = 0; twin2.lives = 3; twin2.score = 0; twin2.isGrounded = true;
+            fallingItems = [];
+            spawnTimer = 0;
+            gameActive = true;
+            document.getElementById("gameOverScreen").style.display = "none";
+            updateRankings();
+            updateUI();
+            gameLoop();
+        }
+
+        function gameLoop() {
+            if (!gameActive) return;
+            handlePhysicsAndMovement();
+            handleFallingItems();
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+
+        updateRankings();
+    </script>
+</body>
+</html>
